@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import axios from 'axios';
 import './App.css';
 import { enablePush, clearOfflineData } from './pwa';
+import RunTrace from './RunTrace';
 
 interface SpendingStatus {
   total: number;
@@ -20,6 +21,7 @@ interface Approval {
 }
 
 interface TaskResult {
+  correlationId?: string;
   timestamp: string;
   taskType: string;
   success: boolean;
@@ -48,6 +50,7 @@ function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [spending, setSpending] = useState<SpendingStatus | null>(null);
   const [approvals, setApprovals] = useState<Approval[]>([]);
+  const [traceId, setTraceId] = useState<string | null>(null);
   const [tasks, setTasks] = useState<TaskResult[]>([]);
   const [paused, setPaused] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState<'disconnected' | 'connecting' | 'connected'>(
@@ -380,12 +383,19 @@ function App() {
                     >
                       Deny
                     </button>
+                    <button onClick={() => setTraceId(approval.id)} className="btn btn-sm">
+                      Trace
+                    </button>
                   </div>
                 </div>
               ))}
             </div>
           )}
         </div>
+
+        {traceId && (
+          <RunTrace apiUrl={apiUrl} token={apiToken} traceId={traceId} onClose={() => setTraceId(null)} />
+        )}
 
         {/* Task History */}
         <div className="card card-full">
@@ -404,6 +414,11 @@ function App() {
                     {task.success ? '✓ Success' : '✗ Failed'}
                   </div>
                   {task.error && <div className="task-error">{task.error}</div>}
+                  {task.correlationId && (
+                    <button onClick={() => setTraceId(task.correlationId!)} className="btn btn-sm">
+                      Trace
+                    </button>
+                  )}
                 </div>
               ))}
             </div>

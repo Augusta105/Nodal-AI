@@ -12,6 +12,7 @@
 import type http from 'http';
 import type { EventEmitter } from 'events';
 import type { PayFiAgent } from './agent';
+import { attachTraceRecorder, getTrace, listTraces } from './trace';
 import {
   addSubscription,
   notifyApprovalWaiting,
@@ -37,6 +38,7 @@ const wired = new WeakSet<object>();
 function wirePush(agent: PayFiAgent): void {
   if (wired.has(agent)) return;
   wired.add(agent);
+  attachTraceRecorder(agent as unknown as EventEmitter);
   (agent as unknown as EventEmitter).on('task:held', () => {
     void notifyApprovalWaiting();
   });
@@ -51,6 +53,23 @@ export function handleExtraRoute(
 ): boolean {
   const path = req.url?.split('?')[0] ?? '';
   if (agent) wirePush(agent);
+
+  // Run traces: GET /traces (recent runs) and GET /traces/:id, where :id is a
+  // correlation id or the id of an approval that belongs to one.
+  if (req.method === 'GET' && (path === '/traces' || path.startsWith('/traces/'))) {
+    if (!deps.isAuthorized(req)) {
+      send(res, 401, { error: 'Unauthorized' });
+      return true;
+    }
+    if (path === '/traces') {
+      send(res, 200, { traces: listTraces() });
+      return true;
+    }
+    const trace = getTrace(decodeURIComponent(path.slice('/traces/'.length)));
+    if (!trace) send(res, 404, { error: 'No trace for that id (traces are kept in memory)' });
+    else send(res, 200, trace);
+    return true;
+  }
 
   // The public key is not a secret: the browser needs it before it can subscribe.
   if (req.method === 'GET' && path === '/push/vapid-key') {
